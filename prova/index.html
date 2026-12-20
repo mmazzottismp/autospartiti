@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Autospartiti — banco di prova</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { color-scheme: light; }
+  body {
+    margin: 0;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+    background: #fff;
+    color: #000;
+    font: 16px/1.5 -apple-system, system-ui, sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  button {
+    font: inherit;
+    min-height: 44px;
+    padding: 0 20px;
+    margin: 0 8px 8px 0;
+    border: 1px solid #000;
+    border-radius: 8px;
+    background: #fff;
+    color: #000;
+  }
+  button:disabled { opacity: .4; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 20px 0; }
+  dt { color: #555; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #barra { height: 14px; background: #eee; border: 1px solid #000; }
+  #barra > i { display: block; height: 100%; width: 0; background: #000; }
+  #diario { white-space: pre-wrap; font: 13px/1.4 ui-monospace, monospace; border-top: 1px solid #ccc; padding-top: 12px; }
+</style>
+</head>
+<body>
+<h1>Autospartiti — banco di prova</h1>
+
+<button id="ascolta">Ascolta</button>
+<button id="condividi">Condividi un file di prova</button>
+
+<div id="barra"><i></i></div>
+
+<dl>
+  <dt>Livello</dt><dd id="livello">—</dd>
+  <dt>Frequenza</dt><dd id="frequenza">—</dd>
+  <dt>Campionamento</dt><dd id="campionamento">—</dd>
+  <dt>Installata</dt><dd id="standalone">—</dd>
+  <dt>Ingressi</dt><dd id="ingressi">—</dd>
+</dl>
+
+<div id="diario"></div>
+
+<script>
+(function () {
+  var diario = document.getElementById('diario');
+  var log = function (testo) {
+    diario.textContent += new Date().toLocaleTimeString('it-IT') + '  ' + testo + '\n';
+  };
+
+  window.addEventListener('error', function (e) { log('ERRORE ' + e.message); });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason || {};
+    log('RIFIUTO ' + (r.name || '') + ' ' + (r.message || r));
+  });
+
+  document.getElementById('standalone').textContent =
+    (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone)
+      ? 'sì' : 'no (scheda di Safari)';
+
+  var contesto = null;
+
+  document.getElementById('ascolta').addEventListener('click', function () {
+    var Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) { log('AudioContext non esiste'); return; }
+
+    contesto = new Audio();
+    contesto.resume();
+
+    var richiesta = navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      }
+    });
+
+    this.disabled = true;
+    log('richiesta microfono inviata');
+
+    richiesta.then(function (flusso) {
+      log('microfono concesso');
+      document.getElementById('campionamento').textContent = contesto.sampleRate + ' Hz';
+      return contesto.audioWorklet.addModule('probe-worklet.js').then(function () {
+        var sorgente = contesto.createMediaStreamSource(flusso);
+        var sonda = new AudioWorkletNode(contesto, 'sonda');
+        sonda.port.onmessage = function (e) { mostra(e.data); };
+        sorgente.connect(sonda);
+        log('AudioWorklet avviato');
+        return navigator.mediaDevices.enumerateDevices();
+      });
+    }).then(function (dispositivi) {
+      var ingressi = dispositivi.filter(function (d) { return d.kind === 'audioinput'; });
+      document.getElementById('ingressi').textContent =
+        ingressi.map(function (d) { return d.label || '(senza nome)'; }).join(' · ') || 'nessuno';
+      log('ingressi elencati: ' + ingressi.length);
+    }).catch(function (errore) {
+      log('FALLITO ' + errore.name + ': ' + errore.message);
+      document.getElementById('ascolta').disabled = false;
+    });
+  });
+
+  var riempimento = document.querySelector('#barra > i');
+  var livello = document.getElementById('livello');
+  var frequenza = document.getElementById('frequenza');
+
+  function mostra(dati) {
+    var db = dati.rms > 0 ? 20 * Math.log10(dati.rms) : -99;
+    livello.textContent = db.toFixed(1) + ' dB';
+    riempimento.style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
+    frequenza.textContent = dati.hz ? dati.hz.toFixed(1) + ' Hz' : '—';
+  }
+
+  document.getElementById('condividi').addEventListener('click', function () {
+    var file = new File(['prova di condivisione Autospartiti\n'], 'prova.txt', { type: 'text/plain' });
+    if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
+      log('navigator.canShare dice di no per i file');
+      return;
+    }
+    navigator.share({ files: [file] }).then(function () {
+      log('condivisione riuscita');
+    }).catch(function (errore) {
+      log('condivisione ' + errore.name + ': ' + errore.message);
+    });
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(function () {
+      log('service worker registrato');
+    }).catch(function (errore) {
+      log('service worker ' + errore.name + ': ' + errore.message);
+    });
+  }
+})();
+</script>
+</body>
+</html>

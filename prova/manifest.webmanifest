@@ -1,0 +1,10 @@
+{
+  "name": "Autospartiti — banco di prova",
+  "short_name": "Prova audio",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
+}
