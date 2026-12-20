@@ -1,13 +1,15 @@
 const CACHE = 'autospartiti-1';
 const FILE = [
   './',
-  './index.html',
-  './manifest.webmanifest',
   './css/app.css',
+  './index.html',
   './js/app.js',
+  './js/model/durations.js',
   './js/model/keys.js',
   './js/model/names.js',
+  './js/model/score.js',
   './js/render/renderer.js',
+  './manifest.webmanifest',
   './vendor/vexflow-bravura.js'
 ];
 

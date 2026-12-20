@@ -1,5 +1,6 @@
-import { readdirSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { readdirSync, statSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, sep, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Le cartelle che l'applicazione serve davvero al browser. Tutto il resto
 // (docs, test, tools, prova, .git) non finisce mai nella cache.
@@ -34,6 +35,20 @@ export function listAssets(rootDir) {
   return out.sort();
 }
 
+/** Riscrive la lista FILE dentro sw.js a partire dai file su disco. */
+export function writeCacheList(rootDir) {
+  const swPath = join(rootDir, 'sw.js');
+  const sorgente = readFileSync(swPath, 'utf8');
+  const voci = ["'./'", ...listAssets(rootDir).map((p) => `'./${p}'`)];
+  const nuovo = sorgente.replace(
+    /const FILE\s*=\s*\[[\s\S]*?\];/,
+    `const FILE = [\n  ${voci.join(',\n  ')}\n];`
+  );
+  if (nuovo === sorgente) return false;
+  writeFileSync(swPath, nuovo);
+  return true;
+}
+
 /** La lista FILE dichiarata dentro sw.js, normalizzata come listAssets. */
 export function extractCacheList(swSource) {
   const match = swSource.match(/const FILE\s*=\s*\[([\s\S]*?)\]/);
@@ -44,4 +59,9 @@ export function extractCacheList(swSource) {
     .filter((voce) => voce && voce !== './')
     .map((voce) => voce.replace(/^\.\//, ''))
     .sort();
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  console.log(writeCacheList(root) ? 'sw.js aggiornato' : 'sw.js gia allineato');
 }
