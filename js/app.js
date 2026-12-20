@@ -2,7 +2,7 @@ import { createScore } from './model/score.js';
 import { frac } from './model/durations.js';
 import { History } from './model/history.js';
 import { addNote, toggleTie, setChord, forceAccidental } from './model/commands.js';
-import { renderScore, redrawMeasure, attendiFont } from './render/renderer.js';
+import { renderScore, redrawMeasure, redrawSelection, attendiFont } from './render/renderer.js';
 import { Editor } from './ui/editor.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { openStore, autosave } from './store.js';
@@ -93,6 +93,8 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
       if (cosa.tipo === 'nota') {
         redrawMeasure(view, score, cosa.measure);
         if (salva) salva.schedule();
+      } else if (cosa.tipo === 'selezione') {
+        redrawSelection(view, score);
       }
       if (barra) barra.disegna();
     }

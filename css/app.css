@@ -162,3 +162,11 @@ body {
   display: block;
   margin: 0 auto;
 }
+
+.area-selezione {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px solid var(--accento);
+  background: rgba(26, 95, 180, .12);
+  border-radius: 2px;
+}

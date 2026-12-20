@@ -1,4 +1,4 @@
-const CACHE = 'autospartiti-9c3c1003287e';
+const CACHE = 'autospartiti-873ed882ce79';
 const FILE = [
   './',
   './css/app.css',

@@ -7,6 +7,7 @@ const MARGINE = 10;
 const ALTEZZA_RIGO = 40;
 const EXTRA_PRIMA_BATTUTA = 90;
 const SIMBOLO = { '-2': 'bb', '-1': 'b', 0: '', 1: '#', 2: '##' };
+const SELEZIONE = '#1a5fb4';
 
 let fontPronto = null;
 
@@ -23,7 +24,7 @@ function chiaveVex(event, measureIndex, score) {
   return `${scritta.step.toLowerCase()}${SIMBOLO[scritta.alter] || ''}/${scritta.octave}`;
 }
 
-function costruisciNote(score, measureIndex) {
+function costruisciNote(score, measureIndex, selezionate) {
   const { StaveNote, Dot } = window.VexFlow;
   const measure = score.measures[measureIndex];
   const clef = clefInForceAt(score, measureIndex);
@@ -38,6 +39,9 @@ function costruisciNote(score, measureIndex) {
         : new StaveNote({ keys: ['b/4'], duration: `${valore.value}r` });
 
       if (valore.dots) Dot.buildAndAttach([vex], { all: true });
+      if (selezionate && selezionate.has(`${measureIndex}:${eventIndex}`)) {
+        vex.setStyle({ fillStyle: SELEZIONE, strokeStyle: SELEZIONE });
+      }
 
       pezzi.push({
         vex,
@@ -53,7 +57,7 @@ function costruisciNote(score, measureIndex) {
   return pezzi;
 }
 
-function disegnaBattuta(contesto, score, measureIndex, x, larghezza, primaDelSistema) {
+function disegnaBattuta(contesto, score, measureIndex, x, larghezza, primaDelSistema, selezionate) {
   const { Stave, Voice, Formatter, Accidental, Beam } = window.VexFlow;
 
   const time = timeInForceAt(score, measureIndex);
@@ -67,7 +71,7 @@ function disegnaBattuta(contesto, score, measureIndex, x, larghezza, primaDelSis
   if (measureIndex === 0 || attributi.time) rigo.addTimeSignature(`${time[0]}/${time[1]}`);
   rigo.setContext(contesto).draw();
 
-  const pezzi = costruisciNote(score, measureIndex);
+  const pezzi = costruisciNote(score, measureIndex, selezionate);
   const note = pezzi.map((p) => p.vex);
 
   const voce = new Voice({ numBeats: time[0], beatValue: time[1] });
@@ -99,7 +103,7 @@ function attaccaSigle(score, measureIndex, pezzi) {
   }
 }
 
-export function renderSystem(container, score, system, { width }) {
+export function renderSystem(container, score, system, { width, selezionate }) {
   const { Renderer } = window.VexFlow;
 
   const div = document.createElement('div');
@@ -110,11 +114,11 @@ export function renderSystem(container, score, system, { width }) {
   const renderer = new Renderer(div, Renderer.Backends.SVG);
   renderer.resize(width, system.height);
 
-  const resa = disegnaDentro(renderer.getContext(), score, system, width);
+  const resa = disegnaDentro(renderer.getContext(), score, system, width, selezionate);
   return { svg: div.firstChild, boxes: resa.boxes };
 }
 
-function disegnaDentro(contesto, score, system, width) {
+function disegnaDentro(contesto, score, system, width, selezionate) {
   const quante = system.to - system.from + 1;
   const utile = width - MARGINE * 2;
   const larghezzaBase = (utile - EXTRA_PRIMA_BATTUTA) / quante;
@@ -126,7 +130,7 @@ function disegnaDentro(contesto, score, system, width) {
   for (let i = system.from; i <= system.to; i++) {
     const primaDelSistema = i === system.from;
     const larghezza = larghezzaBase + (primaDelSistema ? EXTRA_PRIMA_BATTUTA : 0);
-    const { pezzi } = disegnaBattuta(contesto, score, i, x, larghezza, primaDelSistema);
+    const { pezzi } = disegnaBattuta(contesto, score, i, x, larghezza, primaDelSistema, selezionate);
 
     for (const pezzo of pezzi) {
       const riquadro = pezzo.vex.getBoundingBox();
@@ -164,7 +168,7 @@ function riquadriAssoluti(div, boxes) {
   return boxes.map((r) => ({ ...r, y: r.y + cima }));
 }
 
-export function renderScore(container, score, { measuresPerSystem = 4 } = {}) {
+export function renderScore(container, score, { measuresPerSystem = 4, selezionate } = {}) {
   const width = container.clientWidth || 800;
   const systems = layoutSystems(score, { width, measuresPerSystem });
   container.textContent = '';
@@ -173,23 +177,62 @@ export function renderScore(container, score, { measuresPerSystem = 4 } = {}) {
   const perSistema = [];
 
   for (const system of systems) {
-    const resa = renderSystem(container, score, system, { width });
+    const resa = renderSystem(container, score, system, { width, selezionate });
     const div = resa.svg.parentNode;
     divs.push(div);
     perSistema.push(riquadriAssoluti(div, resa.boxes));
   }
 
-  return {
+  const view = {
     container,
     measuresPerSystem,
+    selezionate: selezionate || new Set(),
+    selezionateDisegnate: new Set(selezionate || []),
     width,
     systems,
     divs,
     perSistema,
-    get boxes() {
-      return this.perSistema.flat();
-    }
+    boxes: []
   };
+  aggiornaRiquadri(view);
+  return view;
+}
+
+function aggiornaRiquadri(view) {
+  view.boxes = view.perSistema.flat();
+}
+
+function ridisegnaSistema(view, score, i) {
+  const div = view.divs[i];
+  div.textContent = '';
+  const renderer = new window.VexFlow.Renderer(div, window.VexFlow.Renderer.Backends.SVG);
+  renderer.resize(view.width, view.systems[i].height);
+  const resa = disegnaDentro(renderer.getContext(), score, view.systems[i], view.width, view.selezionate);
+  view.perSistema[i] = riquadriAssoluti(div, resa.boxes);
+  aggiornaRiquadri(view);
+}
+
+/**
+ * Ridisegna solo i sistemi in cui la selezione è cambiata: cambiare selezione
+ * non tocca il documento, e ridisegnare tutto a ogni tocco si sentirebbe.
+ */
+export function redrawSelection(view, score) {
+  const prima = view.selezionateDisegnate || new Set();
+  const adesso = view.selezionate || new Set();
+
+  const cambiate = new Set();
+  for (const k of prima) if (!adesso.has(k)) cambiate.add(k);
+  for (const k of adesso) if (!prima.has(k)) cambiate.add(k);
+
+  const sistemi = new Set();
+  for (const k of cambiate) {
+    const battuta = Number(k.split(':')[0]);
+    for (const i of invalidate(view.systems, battuta)) sistemi.add(i);
+  }
+
+  for (const i of sistemi) ridisegnaSistema(view, score, i);
+  view.selezionateDisegnate = new Set(adesso);
+  return view;
 }
 
 /**
@@ -202,19 +245,23 @@ export function redrawMeasure(view, score, measureIndex, { shifts = false } = {}
       .length === view.systems.length;
 
   if (!stessaImpaginazione) {
-    const nuova = renderScore(view.container, score, { measuresPerSystem: view.measuresPerSystem });
-    Object.assign(view, nuova);
+    // Non si usa Object.assign: la vista ha campi che vanno sostituiti uno a uno
+    // e copiarli alla cieca ha gia' fatto fallire il ridisegno in silenzio.
+    const nuova = renderScore(view.container, score, {
+      measuresPerSystem: view.measuresPerSystem,
+      selezionate: view.selezionate
+    });
+    view.systems = nuova.systems;
+    view.divs = nuova.divs;
+    view.perSistema = nuova.perSistema;
+    view.width = nuova.width;
+    view.boxes = nuova.boxes;
+    view.selezionateDisegnate = nuova.selezionateDisegnate;
     return view;
   }
 
-  for (const i of invalidate(view.systems, measureIndex)) {
-    const div = view.divs[i];
-    div.textContent = '';
-    const renderer = new window.VexFlow.Renderer(div, window.VexFlow.Renderer.Backends.SVG);
-    renderer.resize(view.width, view.systems[i].height);
-    const resa = disegnaDentro(renderer.getContext(), score, view.systems[i], view.width);
-    view.perSistema[i] = riquadriAssoluti(div, resa.boxes);
-  }
+  for (const i of invalidate(view.systems, measureIndex)) ridisegnaSistema(view, score, i);
+  view.selezionateDisegnate = new Set(view.selezionate || []);
   return view;
 }
 

@@ -118,22 +118,30 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
   // Diesis e bemolle alzano e abbassano di un semitono, come in MuseScore, e
   // fissano anche come la nota va scritta. Il bequadro toglie solo la scrittura
   // forzata e lascia l'altezza dov'è.
-  function alteraSelezione(ref, alter) {
-    const midiPrima = score.measures[ref.measure].events[ref.index].midi;
-    if (alter === 0) {
-      esegui(forceAccidental({ ...ref, alter: null }));
-      return;
-    }
+  function alteraSelezione(alter) {
+    const refs = editor.getSelections();
+    if (!refs.length) return;
 
-    history.beginGroup(alter > 0 ? 'diesis' : 'bemolle');
-    history.run(transposeEvent({ ...ref, semitones: alter }));
-    const nuovo = score.measures[ref.measure].events[ref.index];
-    if (nuovo.midi !== midiPrima && respellWith(nuovo.midi, alter)) {
-      history.run(forceAccidental({ ...ref, alter }));
+    history.beginGroup(alter === 0 ? 'bequadro' : (alter > 0 ? 'diesis' : 'bemolle'));
+    for (const ref of refs) {
+      const event = score.measures[ref.measure] && score.measures[ref.measure].events[ref.index];
+      if (!event || event.kind !== 'note') continue;
+
+      if (alter === 0) {
+        history.run(forceAccidental({ ...ref, alter: null }));
+        continue;
+      }
+
+      const midiPrima = event.midi;
+      history.run(transposeEvent({ ...ref, semitones: alter }));
+      const nuovo = score.measures[ref.measure].events[ref.index];
+      if (nuovo.midi !== midiPrima && respellWith(nuovo.midi, alter)) {
+        history.run(forceAccidental({ ...ref, alter }));
+      }
     }
     history.endGroup();
 
-    onChange({});
+    onChange({ strutturale: true });
     disegna();
   }
 
@@ -143,6 +151,31 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
     const measure = score.measures[ref.measure];
     const event = measure && measure.events[ref.index];
     return event ? { ref, event } : null;
+  }
+
+  /**
+   * Un comando si applica a tutta la selezione, in un solo annulla. Si parte
+   * dal fondo: cambiare la durata di una nota sposta gli indici di quelle che
+   * vengono dopo nella stessa battuta.
+   */
+  function suTutte(costruisci, etichetta) {
+    const refs = [...editor.getSelections()]
+      .sort((a, b) => b.measure - a.measure || b.index - a.index);
+    if (!refs.length) return;
+
+    if (refs.length === 1) {
+      esegui(costruisci(refs[0]));
+      return;
+    }
+
+    history.beginGroup(etichetta);
+    for (const ref of refs) {
+      const event = score.measures[ref.measure] && score.measures[ref.measure].events[ref.index];
+      if (event) history.run(costruisci(ref, event));
+    }
+    history.endGroup();
+    onChange({ strutturale: true });
+    disegna();
   }
 
   // Chiave, tonalità, metrica e tempo si applicano dalla battuta selezionata in
@@ -245,7 +278,7 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
         glifo: d.glifo,
         etichetta: d.nome,
         premuto: Boolean(attuale && attuale.value === d.value),
-        azione: () => esegui(setDuration({ ...ref, value: d.value, dots: attuale ? attuale.dots : 0 }))
+        azione: () => suTutte((r) => setDuration({ ...r, value: d.value, dots: attuale ? attuale.dots : 0 }), 'durata')
       }));
     }
 
@@ -265,7 +298,7 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
         glifo: a.glifo,
         etichetta: a.nome,
         spento: !nota,
-        azione: () => alteraSelezione(ref, a.alter)
+        azione: () => alteraSelezione(a.alter)
       }));
     }
 
@@ -276,18 +309,18 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
         etichetta: 'Legatura di valore con la nota seguente',
         spento: !nota,
         premuto: Boolean(event.tiedToNext),
-        azione: () => esegui(toggleTie(ref))
+        azione: () => suTutte((r) => toggleTie(r), 'legatura')
       }),
       bottone({
         glifo: '',
         etichetta: 'Trasforma in pausa',
         spento: !nota,
-        azione: () => esegui(toRest(ref))
+        azione: () => suTutte((r) => toRest(r), 'pausa')
       }),
       bottone({
         testo: 'Elimina',
         etichetta: 'Elimina e lascia una pausa',
-        azione: () => esegui(deleteEvent(ref))
+        azione: () => suTutte((r) => deleteEvent(r), 'elimina')
       }),
       spinge(),
       bottone({

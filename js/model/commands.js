@@ -18,6 +18,34 @@ function minore(a, b) {
   return cmp(a, b) <= 0 ? a : b;
 }
 
+/**
+ * Due pause di seguito vanno fuse: VexFlow disegna la pausa di semibreve al
+ * centro della battuta, quindi due pause adiacenti finiscono una sopra l'altra.
+ * Quello che resta separato dopo la fusione è separato per forza, perché la
+ * somma non si scrive con un valore solo.
+ */
+function fondiPause(eventi) {
+  const fusi = [];
+  let pausa = null;
+
+  const chiudi = () => {
+    if (!pausa) return;
+    fusi.push(...fillWithRests(pausa));
+    pausa = null;
+  };
+
+  for (const event of eventi) {
+    if (event.kind === 'rest') {
+      pausa = pausa ? add(pausa, event.quarters) : event.quarters;
+      continue;
+    }
+    chiudi();
+    fusi.push(event);
+  }
+  chiudi();
+  return fusi;
+}
+
 function ordinaERiempi(pezzi, capacity) {
   pezzi.sort((a, b) => cmp(a.start, b.start));
   const eventi = [];
@@ -31,7 +59,12 @@ function ordinaERiempi(pezzi, capacity) {
     cursore = pezzo.end;
   }
   if (cmp(cursore, capacity) < 0) eventi.push(...fillWithRests(sub(capacity, cursore)));
-  return eventi;
+  return fondiPause(eventi);
+}
+
+function normalizza(score, measureIndex) {
+  const measure = score.measures[measureIndex];
+  measure.events = ordinaERiempi(segmenti(measure), measureCapacity(score, measureIndex));
 }
 
 function scriviIn(score, measureIndex, at, event) {
@@ -101,6 +134,7 @@ export function deleteEvent({ measure, index }) {
       const vecchio = eventi[index];
       if (!vecchio) return;
       eventi[index] = { kind: 'rest', quarters: vecchio.quarters };
+      normalizza(score, measure);
     }
   };
 }
@@ -159,6 +193,7 @@ export function toRest({ measure, index }) {
       const vecchio = eventi[index];
       if (!vecchio || vecchio.kind === 'rest') return;
       eventi[index] = { kind: 'rest', quarters: vecchio.quarters };
+      normalizza(score, measure);
     }
   };
 }
@@ -189,12 +224,17 @@ export function deleteMeasure({ at }) {
       if (score.measures.length <= 1) return;
       const tolta = score.measures[at];
       score.measures.splice(at, 1);
-      if (at === 0) {
-        const nuovaPrima = score.measures[0];
-        nuovaPrima.attributes = { ...tolta.attributes, ...(nuovaPrima.attributes || {}) };
-        if (tolta.pickup) nuovaPrima.pickup = tolta.pickup;
-        adattaCapacita(score, 0);
+
+      // Gli attributi della battuta tolta valevano da lì in avanti: se non si
+      // travasano in quella che ora prende il suo posto, un cambio di metrica
+      // sparisce in silenzio e tutte le battute seguenti si ritrovano con un
+      // contenuto che non torna più con la loro capacità.
+      const erede = score.measures[at] || null;
+      if (erede && tolta.attributes) {
+        erede.attributes = { ...tolta.attributes, ...(erede.attributes || {}) };
       }
+      if (at === 0 && erede && tolta.pickup) erede.pickup = tolta.pickup;
+      if (erede) adattaCapacita(score, at);
     }
   };
 }
