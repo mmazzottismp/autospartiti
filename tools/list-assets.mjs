@@ -1,4 +1,5 @@
 import { readdirSync, statSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, relative, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,15 +36,35 @@ export function listAssets(rootDir) {
   return out.sort();
 }
 
-/** Riscrive la lista FILE dentro sw.js a partire dai file su disco. */
+/**
+ * L'impronta del contenuto di tutti i file serviti. Serve a dare un nome
+ * diverso alla cache ogni volta che qualcosa cambia: senza, il service worker
+ * continua a servire la versione vecchia e l'aggiornamento non arriva mai.
+ */
+export function assetsFingerprint(rootDir) {
+  const hash = createHash('sha1');
+  for (const path of listAssets(rootDir)) {
+    hash.update(path);
+    hash.update(readFileSync(join(rootDir, path)));
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+
+/** Riscrive la lista FILE e il nome della cache dentro sw.js. */
 export function writeCacheList(rootDir) {
   const swPath = join(rootDir, 'sw.js');
   const sorgente = readFileSync(swPath, 'utf8');
   const voci = ["'./'", ...listAssets(rootDir).map((p) => `'./${p}'`)];
-  const nuovo = sorgente.replace(
+
+  const conLista = sorgente.replace(
     /const FILE\s*=\s*\[[\s\S]*?\];/,
     `const FILE = [\n  ${voci.join(',\n  ')}\n];`
   );
+  const nuovo = conLista.replace(
+    /const CACHE\s*=\s*'[^']*';/,
+    `const CACHE = 'autospartiti-${assetsFingerprint(rootDir)}';`
+  );
+
   if (nuovo === sorgente) return false;
   writeFileSync(swPath, nuovo);
   return true;

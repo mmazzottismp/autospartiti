@@ -67,6 +67,14 @@ function scaleSpelling(tonicPc, mode) {
   return per;
 }
 
+const NATURALI = { 0: 'C', 2: 'D', 4: 'E', 5: 'F', 7: 'G', 9: 'A', 11: 'B' };
+
+export function respellWith(midi, alter) {
+  const step = NATURALI[modulo12(midi - alter)];
+  if (!step) return null;
+  return { step, alter, octave: Math.floor((midi - alter) / 12) - 1 };
+}
+
 export function spellNote(midi, { tonicPc, mode }) {
   const { fifths } = keySignatureFor(tonicPc, mode);
   const pc = modulo12(midi);

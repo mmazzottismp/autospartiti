@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODES, keySignatureFor, scalePitchClasses, spellNote } from '../js/model/keys.js';
+import { MODES, keySignatureFor, scalePitchClasses, spellNote, respellWith } from '../js/model/keys.js';
 
 test('l armatura di un modo è quella della sua maggiore di riferimento', () => {
   assert.equal(keySignatureFor(2, 'dorico').vexKey, 'C');     // Re dorico
@@ -44,4 +44,26 @@ test('una nota della scala tiene la sua lettera anche se è strana', () => {
 test('il do centrale è Do4', () => {
   assert.deepEqual(spellNote(60, { tonicPc: 0, mode: 'ionio' }),
     { step: 'C', alter: 0, octave: 4 });
+});
+
+test('forzare un alterazione riscrive la lettera, non solo il simbolo', () => {
+  // Il la diesis e il si bemolle sono la stessa altezza: forzare il bemolle
+  // deve dare Si bemolle, non La bemolle, che sarebbe un altro suono.
+  assert.deepEqual(respellWith(70, -1), { step: 'B', alter: -1, octave: 4 });
+  assert.deepEqual(respellWith(70, 1), { step: 'A', alter: 1, octave: 4 });
+  assert.deepEqual(respellWith(60, 0), { step: 'C', alter: 0, octave: 4 });
+});
+
+test('forzare il diesis sul do dà il si diesis dell ottava sotto', () => {
+  // Si diesis 3 e Do 4 sono la stessa altezza: la lettera e l'ottava cambiano insieme.
+  assert.deepEqual(respellWith(60, 1), { step: 'B', alter: 1, octave: 3 });
+});
+
+test('un alterazione impossibile non inventa una lettera', () => {
+  // Il do forzato bemolle sarebbe re doppio bemolle: non si scrive.
+  assert.equal(respellWith(60, -1), null);
+});
+
+test('il si bemolle forzato resta nella sua ottava', () => {
+  assert.deepEqual(respellWith(71, -1), { step: 'C', alter: -1, octave: 5 });
 });
