@@ -4,6 +4,7 @@ import { History } from './model/history.js';
 import { addNote, toggleTie, setChord, forceAccidental } from './model/commands.js';
 import { renderScore, redrawMeasure, attendiFont } from './render/renderer.js';
 import { Editor } from './ui/editor.js';
+import { openStore, autosave } from './store.js';
 
 const q = (n, d = 1) => frac(n, d);
 
@@ -27,14 +28,48 @@ function partituraDiProva() {
   history.run(setChord({ measure: 1, at: q(0), text: 'Sol' }));
   history.endGroup();
 
-  return { score, history };
+  return score;
 }
 
 const contenitore = document.getElementById('partitura');
-const { score, history } = partituraDiProva();
+const avviso = document.getElementById('avviso');
 
-attendiFont().then(() => {
+function mostraAvviso(testo) {
+  avviso.textContent = testo;
+  avviso.hidden = false;
+}
+
+function apriNegozio() {
+  return openStore().catch((errore) => {
+    mostraAvviso(`${errore.message} Il salvataggio automatico è spento.`);
+    return null;
+  });
+}
+
+Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
+  let score = null;
+  if (store) {
+    try {
+      score = await store.load('corrente');
+    } catch (errore) {
+      mostraAvviso(errore.message);
+    }
+  }
+
+  if (!score) score = partituraDiProva();
+  const history = new History(score);
+
   const view = renderScore(contenitore, score);
+  const salva = store
+    ? autosave({
+      store,
+      getScore: () => score,
+      getTitle: () => score.settings.title || 'Senza titolo',
+      onError: (errore) => mostraAvviso(
+        `Non riesco a salvare: ${errore.message} Esporta il lavoro prima di chiudere.`
+      )
+    })
+    : null;
 
   const editor = new Editor({
     container: contenitore,
@@ -42,23 +77,16 @@ attendiFont().then(() => {
     history,
     view,
     onChange: (cosa) => {
-      if (cosa.tipo === 'nota') redrawMeasure(view, score, cosa.measure);
-      evidenzia(editor, view);
+      if (cosa.tipo === 'nota') {
+        redrawMeasure(view, score, cosa.measure);
+        if (salva) salva.schedule();
+      }
     }
   }).mount();
 
-  window.autospartiti = { score, history, view, editor };
+  window.autospartiti = { score, history, view, editor, store, salva };
 });
 
-function evidenzia(editor, view) {
-  for (const vecchia of view.container.querySelectorAll('.selezionata')) {
-    vecchia.classList.remove('selezionata');
-  }
-  const ref = editor.getSelection();
-  if (!ref) return;
-  const riquadro = view.boxes.find((b) => b.measure === ref.measure && b.index === ref.index);
-  if (riquadro) view.container.dataset.selezione = `${ref.measure}:${ref.index}`;
-}
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js');
