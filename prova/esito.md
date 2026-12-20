@@ -1,26 +1,37 @@
 # Esito del banco di prova
 
-Da riempire sull'iPad. Ogni riga: cosa è successo davvero, non cosa doveva succedere.
+- **Data:** 20/12/2026
+- **Riferito da:** Manuel, dopo le prove sul suo iPad
+- **Indirizzo provato:** https://mmazzottismp.github.io/autospartiti/prova/
 
-- **Data:**
-- **Versione iPadOS:**
-- **Modello iPad:**
+| # | Prova | Esito |
+|---|---|---|
+| 1 | In **Safari**, concesso il microfono, il livello si muove parlando | riuscita |
+| 2 | **Aggiunta a Home**, aperta dall'icona, il microfono funziona | riuscita |
+| 3 | **Chiusa dal selettore e riaperta**, il microfono funziona ancora | riuscita |
+| 4 | Con l'**iRig HD 2** collegato: il segnale cambia | riuscita |
+| 5 | **Condivisione del file** di prova | riuscita |
+| 6 | In **modalità aereo** l'app si apre lo stesso | riuscita |
 
-| # | Prova | Esito | Note |
-|---|---|---|---|
-| 1 | In **Safari**, concesso il microfono, il livello si muove parlando | | |
-| 2 | **Aggiunta a Home**, aperta dall'icona, il microfono funziona | | |
-| 3 | **Chiusa dal selettore e riaperta**, il microfono funziona ancora | | |
-| 4 | Con l'**iRig HD 2** collegato: il segnale cambia; cosa compare in "Ingressi" | | |
-| 5 | **Condivisione del file** di prova | | |
-| 6 | In **modalità aereo** l'app si apre lo stesso | | |
+Versione di iPadOS, modello dell'iPad, frequenza letta e contenuto della riga
+"Ingressi": non riportati. Se un giorno qualcosa smette di funzionare, la prima
+cosa da fare è rifare questo giro e annotarli, perché senza non si sa da quale
+versione siamo partiti.
 
-**Frequenza letta cantando una nota tenuta:** ... Hz (una voce maschile sta fra 85 e 180 Hz)
+## Conseguenze sul progetto
 
-**Campionamento riportato:** ... Hz
+**La PWA installata regge il microfono, riaperture comprese.** È il contrario di
+quello che lasciavano temere le segnalazioni su WebKit, e cambia il Piano 2 in
+meglio:
 
-## Conseguenze
+- l'ascolto dal vivo si progetta per l'app installata in home screen, non per la
+  scheda di Safari;
+- resta comunque sensato riacquisire lo stream al rientro in primo piano
+  (`visibilitychange`), perché costa poco ed è l'unica difesa se un
+  aggiornamento di iPadOS cambia le carte in tavola;
+- la condivisione dei file funziona, quindi l'esportazione dall'app installata
+  passa da `navigator.share` come previsto.
 
-Se la prova 3 fallisce, il Piano 2 deve prevedere la riacquisizione dello stream al rientro in primo piano (`visibilitychange`), e l'installazione in home screen potrebbe non essere la strada: si lavora come scheda di Safari.
-
-Se la prova 4 non mostra l'iRig fra gli ingressi ma il segnale cambia lo stesso, è il comportamento atteso: iPadOS instrada a livello di sistema e Safari non elenca gli ingressi esterni.
+**L'iRig HD 2 fa arrivare il segnale.** L'app non deve offrire nessun menu di
+selezione dell'ingresso: usa quello attivo di sistema, che è il comportamento
+già previsto.
