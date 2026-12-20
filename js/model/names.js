@@ -36,3 +36,33 @@ export function chordName(rootPc, quality, naming = 'it') {
   const radice = SIGLE_RADICE[((rootPc % 12) + 12) % 12];
   return displayName(radice, naming) + QUALITA[quality];
 }
+
+const LETTERA_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+const RADICI_SCRITTE = Object.entries(LETTERE)
+  .flatMap(([naming, tabella]) => Object.entries(tabella)
+    .map(([step, scritto]) => ({ naming, step, scritto })))
+  .sort((a, b) => b.scritto.length - a.scritto.length);
+
+const QUALITA_SCRITTE = Object.entries(QUALITA)
+  .sort((a, b) => b[1].length - a[1].length);
+
+export function parseChordName(testo) {
+  const sigla = String(testo || '').trim();
+  if (!sigla) return null;
+
+  for (const { scritto, step } of RADICI_SCRITTE) {
+    if (!sigla.startsWith(scritto)) continue;
+
+    let resto = sigla.slice(scritto.length);
+    let alter = 0;
+    if (resto.startsWith('#')) { alter = 1; resto = resto.slice(1); }
+    else if (resto.startsWith('b')) { alter = -1; resto = resto.slice(1); }
+
+    const trovata = QUALITA_SCRITTE.find(([, suffisso]) => suffisso === resto);
+    if (!trovata) continue;
+
+    return { rootPc: ((LETTERA_PC[step] + alter) % 12 + 12) % 12, quality: trovata[0] };
+  }
+  return null;
+}
