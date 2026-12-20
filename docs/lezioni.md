@@ -89,3 +89,42 @@ si può si misura — le posizioni dei riquadri sono numeri, e un accavallamento
 conta invece di guardarlo.
 **Verifica**: il controllo degli sconfinamenti fra battute consecutive, da
 rifare a ogni modifica del formattatore.
+
+### `touch-action` decide chi comanda il gesto, e il browser non restituisce
+**Sintomo**: tracciare un'area con la Apple Pencil era "un casino": il riquadro
+partiva, saltava e spariva appena il movimento andava in verticale.
+**Causa**: `touch-action: pan-y` sul contenitore dichiara che i trascinamenti
+verticali appartengono allo scorrimento del browser. Safari se li prende e
+manda `pointercancel`, troncando il gesto a metà. Succedeva solo in verticale,
+quindi di tanto in tanto sembrava funzionare.
+**Regola**: dove si disegna o si trascina si mette `touch-action: none`, e lo
+scorrimento si implementa a mano (dito sullo spazio vuoto). Non si può tenere
+tutti e due.
+**Verifica**: eventi di puntatore sintetici con `pointerType: 'pen'` e un
+movimento prevalentemente verticale; il riquadro deve esistere e avere
+un'altezza, e il dito sullo spazio vuoto deve cambiare `scrollTop`.
+
+### Un comando applicato a molti bersagli non può fidarsi degli indici
+**Sintomo**: applicando una modifica a più note selezionate, alcune non
+cambiavano e una spariva.
+**Causa**: gli indici erano quelli del momento della selezione, ma ogni comando
+ricostruisce la battuta — fonde le pause, spezza le durate — e rinumera tutto.
+**Regola**: i bersagli si congelano come **posizione in battiti**, non come
+indice, e si lavora dal fondo verso l'inizio. L'indice si ricalcola subito
+prima di ogni comando (`applicaATutte` in `selezione.js`).
+**Verifica**: `test/selezione.test.js` — cambiare durata, trasformare in pausa
+ed eliminare su più note, controllando che sopravvivano esattamente quelle
+giuste e che la battuta torni.
+
+### Allungare più note insieme è una distruzione silenziosa
+**Sintomo**: cinque crome portate a semiminime lasciavano una nota sola e un
+mucchio di pause.
+**Causa**: una battuta non si allunga. Allungare una nota si mangia quella che
+viene dopo, e applicato a una selezione l'effetto si somma fino a cancellare
+quasi tutto. Il modello è coerente, il risultato è inaccettabile.
+**Regola**: la durata si cambia a una nota per volta, e con più note selezionate
+i tasti della durata sono spenti con il motivo nel suggerimento. Alterazioni,
+legatura, pausa ed eliminazione restano su tutta la selezione, perché non
+cambiano quanto dura la battuta.
+**Verifica**: con più di una nota selezionata, i tasti delle durate devono
+risultare disabilitati; con una sola, attivi.

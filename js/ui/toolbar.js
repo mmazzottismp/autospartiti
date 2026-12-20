@@ -6,6 +6,7 @@ import {
 import { MODES, respellWith } from '../model/keys.js';
 import { timeInForceAt, clefInForceAt, keyInForceAt, bpmInForceAt } from '../model/score.js';
 import { splitIntoNoteValues } from '../model/durations.js';
+import { applicaATutte } from '../model/selezione.js';
 
 const DURATE = [
   { value: 'w', glifo: '', nome: 'Semibreve' },
@@ -119,30 +120,30 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
   // fissano anche come la nota va scritta. Il bequadro toglie solo la scrittura
   // forzata e lascia l'altezza dov'è.
   function alteraSelezione(alter) {
-    const refs = editor.getSelections();
-    if (!refs.length) return;
-
-    history.beginGroup(alter === 0 ? 'bequadro' : (alter > 0 ? 'diesis' : 'bemolle'));
-    for (const ref of refs) {
-      const event = score.measures[ref.measure] && score.measures[ref.measure].events[ref.index];
-      if (!event || event.kind !== 'note') continue;
-
-      if (alter === 0) {
-        history.run(forceAccidental({ ...ref, alter: null }));
-        continue;
-      }
-
-      const midiPrima = event.midi;
-      history.run(transposeEvent({ ...ref, semitones: alter }));
-      const nuovo = score.measures[ref.measure].events[ref.index];
-      if (nuovo.midi !== midiPrima && respellWith(nuovo.midi, alter)) {
-        history.run(forceAccidental({ ...ref, alter }));
-      }
+    if (alter === 0) {
+      suTutte((ref) => forceAccidental({ ...ref, alter: null }), 'bequadro', true);
+      return;
     }
-    history.endGroup();
 
-    onChange({ strutturale: true });
-    disegna();
+    suTutte((ref, event) => {
+      const dopo = Math.max(0, Math.min(127, event.midi + alter));
+      return respellWith(dopo, alter)
+        ? gruppoAlterazione(ref, alter)
+        : transposeEvent({ ...ref, semitones: alter });
+    }, alter > 0 ? 'diesis' : 'bemolle', true);
+  }
+
+  // Alzare o abbassare di un semitono e insieme fissare come la nota va
+  // scritta sono due comandi: si fondono in uno solo perché l'annulla li
+  // riporti indietro insieme.
+  function gruppoAlterazione(ref, alter) {
+    return {
+      scope: [ref.measure],
+      apply(partitura) {
+        transposeEvent({ ...ref, semitones: alter }).apply(partitura);
+        forceAccidental({ ...ref, alter }).apply(partitura);
+      }
+    };
   }
 
   function selezione() {
@@ -158,22 +159,16 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
    * dal fondo: cambiare la durata di una nota sposta gli indici di quelle che
    * vengono dopo nella stessa battuta.
    */
-  function suTutte(costruisci, etichetta) {
-    const refs = [...editor.getSelections()]
-      .sort((a, b) => b.measure - a.measure || b.index - a.index);
-    if (!refs.length) return;
-
-    if (refs.length === 1) {
-      esegui(costruisci(refs[0]));
-      return;
-    }
-
-    history.beginGroup(etichetta);
-    for (const ref of refs) {
-      const event = score.measures[ref.measure] && score.measures[ref.measure].events[ref.index];
-      if (event) history.run(costruisci(ref, event));
-    }
-    history.endGroup();
+  function suTutte(costruisci, etichetta, soloNote = false) {
+    const fatti = applicaATutte({
+      score,
+      history,
+      refs: editor.getSelections(),
+      costruisci,
+      label: etichetta,
+      soloNote
+    });
+    if (!fatti) return;
     onChange({ strutturale: true });
     disegna();
   }
@@ -273,20 +268,27 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
     const valori = splitIntoNoteValues(event.quarters);
     const attuale = valori.length === 1 ? valori[0] : null;
 
+    // La durata si cambia a una nota per volta: allungarne una si mangia quella
+    // che viene dopo, e farlo su cinque note insieme ne lascia una sola e un
+    // mucchio di pause. Tutti gli altri comandi valgono su tutta la selezione.
+    const unaSola = editor.getSelections().length <= 1;
+    const perche = unaSola ? '' : ' — si cambia una nota per volta';
+
     for (const d of DURATE) {
       barraNota.appendChild(bottone({
         glifo: d.glifo,
-        etichetta: d.nome,
+        etichetta: d.nome + perche,
         premuto: Boolean(attuale && attuale.value === d.value),
-        azione: () => suTutte((r) => setDuration({ ...r, value: d.value, dots: attuale ? attuale.dots : 0 }), 'durata')
+        spento: !unaSola,
+        azione: () => esegui(setDuration({ ...ref, value: d.value, dots: attuale ? attuale.dots : 0 }))
       }));
     }
 
     barraNota.appendChild(bottone({
       glifo: '',
-      etichetta: 'Punto di valore',
+      etichetta: 'Punto di valore' + perche,
       premuto: Boolean(attuale && attuale.dots),
-      spento: !attuale,
+      spento: !attuale || !unaSola,
       azione: () => esegui(setDuration({ ...ref, value: attuale.value, dots: attuale.dots ? 0 : 1 }))
     }));
 

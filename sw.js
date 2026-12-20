@@ -1,4 +1,4 @@
-const CACHE = 'autospartiti-4b1e5476e0f0';
+const CACHE = 'autospartiti-a784f1e587df';
 const FILE = [
   './',
   './css/app.css',
@@ -14,7 +14,9 @@ const FILE = [
   './js/model/keys.js',
   './js/model/names.js',
   './js/model/score.js',
+  './js/model/selezione.js',
   './js/model/serialize.js',
+  './js/model/verifica.js',
   './js/render/hittest.js',
   './js/render/renderer.js',
   './js/render/systems.js',

@@ -6,6 +6,7 @@ import { displayName } from '../model/names.js';
 
 const PIXEL_PER_SEMITONO = 9;
 const SOGLIA_AREA = 8;
+const SOGLIA_MOVIMENTO = 6;
 
 export function chiave(ref) {
   return `${ref.measure}:${ref.index}`;
@@ -21,6 +22,8 @@ export class Editor {
     this.selezioni = [];
     this.trascinamento = null;
     this.area = null;
+    this.scorrimento = null;
+    this.partenza = null;
     this.etichetta = null;
     this.riquadro = null;
     view.selezionate = new Set();
@@ -67,27 +70,57 @@ export class Editor {
       // alcuni puntatori non si possono catturare: il gesto funziona lo stesso
     }
 
-    // La penna traccia sempre un'area: è il suo mestiere. Il dito sposta la
-    // nota che tocca, e traccia l'area solo partendo da uno spazio vuoto.
-    if (conPenna || !colpito) {
-      this.area = { xIniziale: x, yIniziale: y, x, y, aggiunge: colpito && conPenna };
-      if (!conPenna) this.select([]);
-      e.preventDefault();
-      return;
+    this.partenza = { x, y, colpito, conPenna, mosso: false };
+
+    // Il tocco decide subito la selezione, con la penna come col dito: cosa
+    // succede trascinando si decide al primo movimento, non adesso.
+    if (colpito) {
+      if (!this.selezionata(colpito)) this.select(colpito);
+    } else if (!conPenna) {
+      this.select([]);
     }
 
-    if (!this.selezionata(colpito)) this.select(colpito);
-
-    const event = this.eventoDi(colpito);
-    this.trascinamento = event && event.kind === 'note'
-      ? { yIniziale: y, applicati: 0 }
-      : null;
-
-    if (this.trascinamento) this.mostraEtichetta(e);
     e.preventDefault();
   }
 
   muoviIlDito(e) {
+    const partenza = this.partenza;
+
+    if (partenza && !partenza.mosso) {
+      const { x, y } = this.coordinate(e);
+      if (Math.abs(x - partenza.x) < SOGLIA_MOVIMENTO
+        && Math.abs(y - partenza.y) < SOGLIA_MOVIMENTO) return;
+
+      partenza.mosso = true;
+
+      if (partenza.conPenna) {
+        // La penna traccia l'area: è il suo mestiere, e non deve mai scorrere.
+        this.area = { xIniziale: partenza.x, yIniziale: partenza.y, x, y };
+        if (!partenza.colpito) this.select([]);
+      } else if (partenza.colpito) {
+        const event = this.eventoDi(partenza.colpito);
+        if (event && event.kind === 'note') {
+          this.trascinamento = { yIniziale: partenza.y, applicati: 0 };
+          this.mostraEtichetta(e);
+        }
+      } else {
+        // Il dito sullo spazio vuoto scorre la partitura, come ci si aspetta
+        // da un foglio. L'area si traccia con la penna.
+        this.scorrimento = {
+          xIniziale: e.clientX,
+          yIniziale: e.clientY,
+          daSinistra: this.container.scrollLeft,
+          dallAlto: this.container.scrollTop
+        };
+      }
+    }
+
+    if (this.scorrimento) {
+      this.container.scrollTop = this.scorrimento.dallAlto - (e.clientY - this.scorrimento.yIniziale);
+      this.container.scrollLeft = this.scorrimento.daSinistra - (e.clientX - this.scorrimento.xIniziale);
+      return;
+    }
+
     if (this.area) {
       const { x, y } = this.coordinate(e);
       this.area.x = x;
@@ -120,13 +153,14 @@ export class Editor {
       const larga = Math.abs(this.area.x - this.area.xIniziale) > SOGLIA_AREA
         || Math.abs(this.area.y - this.area.yIniziale) > SOGLIA_AREA;
       if (larga) this.selezionaArea(this.area);
-      else if (this.area.aggiunge) this.select([]);
       this.area = null;
       this.nascondiRiquadro();
     }
 
     if (this.trascinamento && this.trascinamento.applicati !== 0) this.history.endGroup();
     this.trascinamento = null;
+    this.scorrimento = null;
+    this.partenza = null;
     this.nascondiEtichetta();
 
     if (this.container.hasPointerCapture(e.pointerId)) {

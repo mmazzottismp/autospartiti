@@ -6,6 +6,7 @@ import { renderScore, redrawMeasure, redrawSelection, attendiFont } from './rend
 import { Editor } from './ui/editor.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { openStore, autosave } from './store.js';
+import { verificaPartitura } from './model/verifica.js';
 import { toMusicXML } from './export/musicxml.js';
 import { toMidi } from './export/midi.js';
 import { shareFile } from './export/share.js';
@@ -41,6 +42,19 @@ const avviso = document.getElementById('avviso');
 function mostraAvviso(testo) {
   avviso.textContent = testo;
   avviso.hidden = false;
+}
+
+/**
+ * Dopo ogni modifica si controlla che la partitura regga. Se non regge lo dice
+ * subito e con precisione: una battuta che non torna è un difetto che non si
+ * vede finché non si guarda il foglio, e intanto il lavoro va avanti sopra una
+ * partitura sbagliata.
+ */
+function controllaPartitura(score, dopo) {
+  const guasti = verificaPartitura(score);
+  if (!guasti.length) return true;
+  mostraAvviso(`Qualcosa non torna dopo "${dopo}": ${guasti[0]}. Annulla e dimmelo.`);
+  return false;
 }
 
 function apriNegozio() {
@@ -92,6 +106,7 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
     onChange: (cosa) => {
       if (cosa.tipo === 'nota') {
         redrawMeasure(view, score, cosa.measure);
+        controllaPartitura(score, 'trascinamento');
         if (salva) salva.schedule();
       } else if (cosa.tipo === 'selezione') {
         redrawSelection(view, score);
@@ -126,6 +141,7 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
       redrawMeasure(view, score, editor.getSelection() ? editor.getSelection().measure : 0, {
         shifts: Boolean(cosa.strutturale)
       });
+      controllaPartitura(score, cosa.comando || 'la modifica');
       if (salva) salva.schedule();
     },
     onExport: esporta

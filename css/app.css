@@ -132,7 +132,7 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 16px 0 48px;
-  touch-action: pan-y;
+  touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   background: var(--carta);
