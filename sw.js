@@ -5,6 +5,8 @@ const FILE = [
   './manifest.webmanifest',
   './css/app.css',
   './js/app.js',
+  './js/model/keys.js',
+  './js/model/names.js',
   './js/render/renderer.js',
   './vendor/vexflow-bravura.js'
 ];
