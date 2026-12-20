@@ -1,5 +1,12 @@
 export const FORMAT_VERSION = 1;
 
+const ATTRIBUTI_DI_PARTENZA = {
+  clef: 'treble',
+  time: [4, 4],
+  bpm: 90,
+  key: { tonicPc: 0, mode: 'ionio' }
+};
+
 export function serialize(score) {
   return JSON.stringify({
     formatVersion: FORMAT_VERSION,
@@ -26,5 +33,20 @@ export function deserialize(testo) {
     throw new Error('La partitura non ha battute: il file è incompleto.');
   }
 
-  return { settings: dati.settings || {}, measures: dati.measures };
+  const measures = dati.measures.map((battuta) => ({
+    chords: Array.isArray(battuta.chords) ? battuta.chords : [],
+    events: Array.isArray(battuta.events) ? battuta.events : [],
+    ...(battuta.attributes ? { attributes: battuta.attributes } : {}),
+    ...(battuta.pickup ? { pickup: battuta.pickup } : {})
+  }));
+
+  // La prima battuta deve dichiarare tutto: è da lì che ogni altra battuta
+  // eredita chiave, armatura, metrica e tempo. Un file troncato che non li ha
+  // farebbe fallire ogni calcolo a valle con un errore incomprensibile.
+  measures[0].attributes = { ...ATTRIBUTI_DI_PARTENZA, ...(measures[0].attributes || {}) };
+
+  return {
+    settings: { naming: 'it', grid: '8', title: '', ...(dati.settings || {}) },
+    measures
+  };
 }

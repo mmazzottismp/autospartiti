@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createScore } from '../js/model/score.js';
+import {
+  createScore, timeInForceAt, clefInForceAt, bpmInForceAt, keyInForceAt, measureCapacity
+} from '../js/model/score.js';
 import { frac } from '../js/model/durations.js';
 import { History } from '../js/model/history.js';
 import { addNote, setChord, setTimeSignature, forceAccidental } from '../js/model/commands.js';
@@ -36,4 +38,27 @@ test('un documento di una versione futura non viene aperto a metà', () => {
 test('un testo che non è una partitura viene rifiutato', () => {
   assert.throws(() => deserialize('non sono json'), /legger/i);
   assert.throws(() => deserialize('{"formatVersion":1}'), /battut/i);
+});
+
+test('una partitura salvata monca si apre lo stesso, con i valori di partenza', () => {
+  // Un file troncato, o scritto da una versione piu' vecchia, puo' non avere
+  // gli attributi della prima battuta: senza di quelli l'app esplodeva.
+  const monca = JSON.stringify({
+    formatVersion: FORMAT_VERSION,
+    settings: {},
+    measures: [{ chords: [], events: [] }]
+  });
+  const s = deserialize(monca);
+  assert.deepEqual(timeInForceAt(s, 0), [4, 4]);
+  assert.equal(clefInForceAt(s, 0), 'treble');
+  assert.equal(bpmInForceAt(s, 0), 90);
+  assert.deepEqual(keyInForceAt(s, 0), { tonicPc: 0, mode: 'ionio' });
+  assert.deepEqual(measureCapacity(s, 0), { num: 4, den: 1 });
+});
+
+test('una partitura salvata con attributi suoi li tiene', () => {
+  const s = deserialize(serialize(createScore({ clef: 'bass', time: [3, 4], bpm: 72 })));
+  assert.equal(clefInForceAt(s, 0), 'bass');
+  assert.deepEqual(timeInForceAt(s, 0), [3, 4]);
+  assert.equal(bpmInForceAt(s, 0), 72);
 });

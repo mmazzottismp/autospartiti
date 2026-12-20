@@ -145,41 +145,53 @@ export function mountToolbar({ barra, barraNota, score, history, editor, onChang
     return event ? { ref, event } : null;
   }
 
+  // Chiave, tonalità, metrica e tempo si applicano dalla battuta selezionata in
+  // avanti: è così che si cambia metrica a metà brano. Senza selezione valgono
+  // dall'inizio.
+  function dove() {
+    const ref = editor.getSelection();
+    return ref && score.measures[ref.measure] ? ref.measure : 0;
+  }
+
   function disegnaAlto() {
     barra.textContent = '';
-    const key = keyInForceAt(score, 0);
-    const time = timeInForceAt(score, 0);
+    const at = dove();
+    const key = keyInForceAt(score, at);
+    const time = timeInForceAt(score, at);
+    const clef = clefInForceAt(score, at);
+    const bpm = bpmInForceAt(score, at);
+    const nomeChiave = (CHIAVI.find((c) => c.value === clef) || CHIAVI[0]).nome;
 
     barra.append(
       bottone({ testo: 'Registra', etichetta: 'Registra — arriva con l\'ascolto dal vivo', classe: 'registra', spento: true }),
       bottone({ testo: '▶', etichetta: 'Riproduci — arriva con l\'ascolto dal vivo', spento: true }),
       divisore(),
 
-      menu('Tempo', [40, 60, 72, 80, 90, 100, 112, 120, 140, 160, 180, 200].map((bpm) => ({
-        nome: `♩ = ${bpm}`,
-        scelta: bpm === bpmInForceAt(score, 0),
-        azione: () => esegui(setBpm({ at: 0, bpm }))
-      })), { testo: `♩ = ${bpmInForceAt(score, 0)}` }),
+      menu('Tempo', [40, 60, 72, 80, 90, 100, 112, 120, 140, 160, 180, 200].map((valore) => ({
+        nome: `♩ = ${valore}`,
+        scelta: valore === bpm,
+        azione: () => esegui(setBpm({ at: dove(), bpm: valore }))
+      })), { testo: `♩ = ${bpm}` }),
 
       menu('Tonalità e modo', TONICHE.flatMap((nome, tonicPc) =>
         Object.keys(MODES).map((mode) => ({
           nome: `${nome} ${mode}`,
           scelta: tonicPc === key.tonicPc && mode === key.mode,
-          azione: () => esegui(setKey({ at: 0, tonicPc, mode }), true)
+          azione: () => esegui(setKey({ at: dove(), tonicPc, mode }), true)
         }))
       ), { testo: `${TONICHE[key.tonicPc]} ${key.mode}` }),
 
       menu('Metrica', METRICHE.map(([n, d]) => ({
         nome: `${n}/${d}`,
         scelta: n === time[0] && d === time[1],
-        azione: () => esegui(setTimeSignature({ at: 0, time: [n, d] }), true)
+        azione: () => esegui(setTimeSignature({ at: dove(), time: [n, d] }), true)
       })), { testo: `${time[0]}/${time[1]}` }),
 
       menu('Chiave', CHIAVI.map((c) => ({
         nome: c.nome,
-        scelta: c.value === clefInForceAt(score, 0),
-        azione: () => esegui(setClef({ at: 0, clef: c.value }), true)
-      })), { testo: CHIAVI.find((c) => c.value === clefInForceAt(score, 0)).nome }),
+        scelta: c.value === clef,
+        azione: () => esegui(setClef({ at: dove(), clef: c.value }), true)
+      })), { testo: nomeChiave }),
 
       menu('Griglia di quantizzazione', GRIGLIE.map((g) => ({
         nome: g.nome,
