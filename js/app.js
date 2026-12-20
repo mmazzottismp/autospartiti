@@ -2,7 +2,8 @@ import { createScore } from './model/score.js';
 import { frac } from './model/durations.js';
 import { History } from './model/history.js';
 import { addNote, toggleTie, setChord, forceAccidental } from './model/commands.js';
-import { renderScore, attendiFont } from './render/renderer.js';
+import { renderScore, redrawMeasure, attendiFont } from './render/renderer.js';
+import { Editor } from './ui/editor.js';
 
 const q = (n, d = 1) => frac(n, d);
 
@@ -30,11 +31,34 @@ function partituraDiProva() {
 }
 
 const contenitore = document.getElementById('partitura');
-const { score } = partituraDiProva();
+const { score, history } = partituraDiProva();
 
 attendiFont().then(() => {
-  renderScore(contenitore, score);
+  const view = renderScore(contenitore, score);
+
+  const editor = new Editor({
+    container: contenitore,
+    score,
+    history,
+    view,
+    onChange: (cosa) => {
+      if (cosa.tipo === 'nota') redrawMeasure(view, score, cosa.measure);
+      evidenzia(editor, view);
+    }
+  }).mount();
+
+  window.autospartiti = { score, history, view, editor };
 });
+
+function evidenzia(editor, view) {
+  for (const vecchia of view.container.querySelectorAll('.selezionata')) {
+    vecchia.classList.remove('selezionata');
+  }
+  const ref = editor.getSelection();
+  if (!ref) return;
+  const riquadro = view.boxes.find((b) => b.measure === ref.measure && b.index === ref.index);
+  if (riquadro) view.container.dataset.selezione = `${ref.measure}:${ref.index}`;
+}
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js');

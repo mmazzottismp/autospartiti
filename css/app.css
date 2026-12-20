@@ -37,12 +37,26 @@ body {
 }
 
 #partitura {
+  position: relative;
   flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 16px 0 48px;
   touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
   background: var(--carta);
+}
+
+.etichetta-nota {
+  position: absolute;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--accento);
+  color: #fff;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 #partitura svg {

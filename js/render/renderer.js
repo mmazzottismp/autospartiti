@@ -109,8 +109,12 @@ export function renderSystem(container, score, system, { width }) {
 
   const renderer = new Renderer(div, Renderer.Backends.SVG);
   renderer.resize(width, system.height);
-  const contesto = renderer.getContext();
 
+  const resa = disegnaDentro(renderer.getContext(), score, system, width);
+  return { svg: div.firstChild, boxes: resa.boxes };
+}
+
+function disegnaDentro(contesto, score, system, width) {
   const quante = system.to - system.from + 1;
   const utile = width - MARGINE * 2;
   const larghezzaBase = (utile - EXTRA_PRIMA_BATTUTA) / quante;
@@ -141,7 +145,7 @@ export function renderSystem(container, score, system, { width }) {
   }
 
   disegnaLegature(contesto, perLegature);
-  return { svg: div.firstChild, boxes };
+  return { boxes };
 }
 
 function disegnaLegature(contesto, pezzi) {
@@ -155,18 +159,63 @@ function disegnaLegature(contesto, pezzi) {
   });
 }
 
+function riquadriAssoluti(div, boxes) {
+  const cima = div.offsetTop;
+  return boxes.map((r) => ({ ...r, y: r.y + cima }));
+}
+
 export function renderScore(container, score, { measuresPerSystem = 4 } = {}) {
   const width = container.clientWidth || 800;
   const systems = layoutSystems(score, { width, measuresPerSystem });
   container.textContent = '';
 
-  const boxes = [];
+  const divs = [];
+  const perSistema = [];
+
   for (const system of systems) {
     const resa = renderSystem(container, score, system, { width });
-    const cima = resa.svg.parentNode.offsetTop;
-    for (const riquadro of resa.boxes) boxes.push({ ...riquadro, y: riquadro.y + cima });
+    const div = resa.svg.parentNode;
+    divs.push(div);
+    perSistema.push(riquadriAssoluti(div, resa.boxes));
   }
-  return { systems, boxes };
+
+  return {
+    container,
+    measuresPerSystem,
+    width,
+    systems,
+    divs,
+    perSistema,
+    get boxes() {
+      return this.perSistema.flat();
+    }
+  };
+}
+
+/**
+ * Ridisegna il minimo necessario dopo una modifica. Se l'impaginazione non
+ * cambia, tocca il solo sistema che contiene la battuta.
+ */
+export function redrawMeasure(view, score, measureIndex, { shifts = false } = {}) {
+  const stessaImpaginazione = !shifts
+    && layoutSystems(score, { width: view.width, measuresPerSystem: view.measuresPerSystem })
+      .length === view.systems.length;
+
+  if (!stessaImpaginazione) {
+    const nuova = renderScore(view.container, score, { measuresPerSystem: view.measuresPerSystem });
+    Object.assign(view, nuova);
+    return view;
+  }
+
+  for (const i of invalidate(view.systems, measureIndex)) {
+    const div = view.divs[i];
+    div.textContent = '';
+    const renderer = new window.VexFlow.Renderer(div, window.VexFlow.Renderer.Backends.SVG);
+    renderer.resize(view.width, view.systems[i].height);
+    const resa = disegnaDentro(renderer.getContext(), score, view.systems[i], view.width);
+    view.perSistema[i] = riquadriAssoluti(div, resa.boxes);
+  }
+  return view;
 }
 
 export { invalidate };

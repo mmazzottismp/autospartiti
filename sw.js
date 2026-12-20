@@ -1,4 +1,4 @@
-const CACHE = 'autospartiti-cd6e7473c571';
+const CACHE = 'autospartiti-3a301bd55e45';
 const FILE = [
   './',
   './css/app.css',
@@ -10,8 +10,10 @@ const FILE = [
   './js/model/keys.js',
   './js/model/names.js',
   './js/model/score.js',
+  './js/render/hittest.js',
   './js/render/renderer.js',
   './js/render/systems.js',
+  './js/ui/editor.js',
   './manifest.webmanifest',
   './vendor/vexflow-bravura.js'
 ];
