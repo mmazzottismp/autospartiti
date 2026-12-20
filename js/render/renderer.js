@@ -168,9 +168,31 @@ function disegnaLegature(contesto, pezzi) {
   });
 }
 
-function riquadriAssoluti(div, boxes) {
-  const cima = div.offsetTop;
+/**
+ * I riquadri si tengono sempre nelle coordinate naturali del disegno, senza
+ * ingrandimento: la cima di un sistema è la somma delle altezze di quelli
+ * sopra, non la sua posizione sullo schermo. Mescolare le due cose rompe il
+ * tocco appena si ingrandisce.
+ */
+function riquadriAssoluti(systems, indice, boxes) {
+  let cima = 0;
+  for (let i = 0; i < indice; i++) cima += systems[i].height;
   return boxes.map((r) => ({ ...r, y: r.y + cima }));
+}
+
+export const ZOOM_MINIMO = 0.6;
+export const ZOOM_MASSIMO = 3;
+
+/** Applica l'ingrandimento: gli SVG scalano senza perdere nitidezza. */
+export function applicaZoom(view, zoom) {
+  view.zoom = Math.max(ZOOM_MINIMO, Math.min(ZOOM_MASSIMO, zoom));
+  view.divs.forEach((div, i) => {
+    const svg = div.firstChild;
+    if (!svg) return;
+    svg.style.width = `${view.width * view.zoom}px`;
+    svg.style.height = `${view.systems[i].height * view.zoom}px`;
+  });
+  return view.zoom;
 }
 
 export function renderScore(container, score, { measuresPerSystem = 4, selezionate } = {}) {
@@ -185,7 +207,7 @@ export function renderScore(container, score, { measuresPerSystem = 4, seleziona
     const resa = renderSystem(container, score, system, { width, selezionate });
     const div = resa.svg.parentNode;
     divs.push(div);
-    perSistema.push(riquadriAssoluti(div, resa.boxes));
+    perSistema.push(riquadriAssoluti(systems, divs.length - 1, resa.boxes));
   }
 
   const view = {
@@ -193,6 +215,7 @@ export function renderScore(container, score, { measuresPerSystem = 4, seleziona
     measuresPerSystem,
     selezionate: selezionate || new Set(),
     selezionateDisegnate: new Set(selezionate || []),
+    zoom: 1,
     width,
     systems,
     divs,
@@ -201,6 +224,11 @@ export function renderScore(container, score, { measuresPerSystem = 4, seleziona
   };
   aggiornaRiquadri(view);
   return view;
+}
+
+/** Ridà l'ingrandimento a un disegno appena rifatto da zero. */
+export function ripristinaZoom(view, zoom) {
+  if (zoom && zoom !== 1) applicaZoom(view, zoom);
 }
 
 function aggiornaRiquadri(view) {
@@ -213,7 +241,7 @@ function ridisegnaSistema(view, score, i) {
   const renderer = new window.VexFlow.Renderer(div, window.VexFlow.Renderer.Backends.SVG);
   renderer.resize(view.width, view.systems[i].height);
   const resa = disegnaDentro(renderer.getContext(), score, view.systems[i], view.width, view.selezionate);
-  view.perSistema[i] = riquadriAssoluti(div, resa.boxes);
+  view.perSistema[i] = riquadriAssoluti(view.systems, i, resa.boxes);
   aggiornaRiquadri(view);
 }
 
@@ -262,6 +290,7 @@ export function redrawMeasure(view, score, measureIndex, { shifts = false } = {}
     view.width = nuova.width;
     view.boxes = nuova.boxes;
     view.selezionateDisegnate = nuova.selezionateDisegnate;
+    applicaZoom(view, view.zoom || 1);
     return view;
   }
 

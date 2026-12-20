@@ -2,7 +2,7 @@ import { createScore } from './model/score.js';
 import { frac } from './model/durations.js';
 import { History } from './model/history.js';
 import { addNote, toggleTie, setChord, forceAccidental } from './model/commands.js';
-import { renderScore, redrawMeasure, redrawSelection, attendiFont } from './render/renderer.js';
+import { renderScore, redrawMeasure, redrawSelection, applicaZoom, attendiFont } from './render/renderer.js';
 import { Editor } from './ui/editor.js';
 import { mountToolbar } from './ui/toolbar.js';
 import { openStore, autosave } from './store.js';
@@ -64,6 +64,24 @@ function apriNegozio() {
   });
 }
 
+// L'ingrandimento è una comodità di chi guarda, non un dato della partitura:
+// sta nel browser, non nel documento, e se non si può salvare non importa.
+function zoomRicordato() {
+  try {
+    return Number(localStorage.getItem('autospartiti.zoom')) || 1;
+  } catch {
+    return 1;
+  }
+}
+
+function ricordaZoom(zoom) {
+  try {
+    localStorage.setItem('autospartiti.zoom', String(zoom));
+  } catch {
+    // niente spazio o navigazione privata: si riparte da 1 alla prossima apertura
+  }
+}
+
 function nomeFile(score, estensione) {
   const titolo = (score.settings.title || 'partitura')
     .replace(/[^\p{L}\p{N} _-]/gu, '')
@@ -84,6 +102,7 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
   if (!score) score = partituraDiProva();
   const history = new History(score);
   const view = renderScore(contenitore, score);
+  applicaZoom(view, zoomRicordato());
 
   const salva = store
     ? autosave({
@@ -114,6 +133,8 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
       if (barra) barra.disegna();
     }
   }).mount();
+
+  editor.onZoom = ricordaZoom;
 
   async function esporta(formato) {
     if (formato === 'pdf') {

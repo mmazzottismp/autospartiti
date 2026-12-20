@@ -128,3 +128,33 @@ legatura, pausa ed eliminazione restano su tutta la selezione, perché non
 cambiano quanto dura la battuta.
 **Verifica**: con più di una nota selezionata, i tasti delle durate devono
 risultare disabilitati; con una sola, attivi.
+
+### Le sovrapposizioni muoiono col ridisegno che svuota il contenitore
+**Sintomo**: "a un certo momento" il rettangolo di selezione smetteva di
+vedersi, ma la selezione continuava a funzionare.
+**Causa**: rettangolo ed etichetta erano figli del contenitore della partitura,
+e ogni ridisegno completo fa `container.textContent = ''`. Da quel momento il
+codice continuava a spostare un elemento staccato dalla pagina: vivo
+nell'oggetto, invisibile a schermo.
+**Regola**: ogni sovrapposizione si riattacca prima di mostrarla
+(`if (!elemento.isConnected) container.appendChild(elemento)`), oppure vive in
+un livello che il ridisegno non tocca.
+**Verifica**: si provoca un ridisegno completo (per esempio inserendo una
+battuta), poi si traccia un'area e si controlla che il rettangolo esista, sia
+attaccato e abbia larghezza e altezza maggiori di zero.
+
+### Chi toglie i gesti al browser si prende anche lo zoom
+**Sintomo**: messo `touch-action: none` per far funzionare la penna, è sparito
+lo zoom a due dita.
+**Causa**: `touch-action: none` toglie al browser tutti i gesti di quell'area,
+non solo lo scorrimento.
+**Regola**: dove si mette `touch-action: none` vanno reimplementati a mano
+**tutti** i gesti che l'utente si aspetta: scorrimento e ingrandimento. Il
+secondo dito interrompe il gesto in corso — con due dita sullo schermo non si
+sta più selezionando niente — e il punto sotto le dita deve restare fermo
+mentre si ingrandisce, altrimenti la partitura scappa via.
+**Regola 2**: i riquadri del tocco si tengono nelle coordinate naturali del
+disegno e si converte il punto del dito, non il contrario. Mescolare coordinate
+di schermo e di disegno rompe il tocco appena si ingrandisce.
+**Verifica**: dopo un ingrandimento, toccare una nota deve selezionare proprio
+quella; e la larghezza dell'SVG deve essere cambiata del fattore atteso.

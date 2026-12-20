@@ -1,4 +1,5 @@
 import { hitTest } from '../render/hittest.js';
+import { applicaZoom, ZOOM_MINIMO, ZOOM_MASSIMO } from '../render/renderer.js';
 import { transposeEvent } from '../model/commands.js';
 import { keyInForceAt } from '../model/score.js';
 import { spellNote, respellWith } from '../model/keys.js';
@@ -26,6 +27,9 @@ export class Editor {
     this.partenza = null;
     this.etichetta = null;
     this.riquadro = null;
+    this.puntatori = new Map();
+    this.pizzicata = null;
+    this.onZoom = null;
     view.selezionate = new Set();
   }
 
@@ -51,15 +55,36 @@ export class Editor {
     this.onChange({ tipo: 'selezione' });
   }
 
+  /** Dove si trova un punto nel disegno, senza l'ingrandimento di mezzo. */
   coordinate(e) {
+    const schermo = this.schermo(e.clientX, e.clientY);
+    const zoom = this.view.zoom || 1;
+    return { x: schermo.x / zoom, y: schermo.y / zoom };
+  }
+
+  /** Dove si trova un punto sulla pagina, ingrandimento compreso. */
+  schermo(clientX, clientY) {
     const r = this.container.getBoundingClientRect();
+    const stile = getComputedStyle(this.container);
     return {
-      x: e.clientX - r.left + this.container.scrollLeft,
-      y: e.clientY - r.top + this.container.scrollTop
+      x: clientX - r.left + this.container.scrollLeft - parseFloat(stile.paddingLeft || 0),
+      y: clientY - r.top + this.container.scrollTop - parseFloat(stile.paddingTop || 0)
     };
   }
 
   giuIlDito(e) {
+    this.puntatori.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+
+    // Due dita ingrandiscono. Il gesto in corso si abbandona: con due dita
+    // sullo schermo non si sta più selezionando né spostando niente.
+    if (this.puntatori.size === 2) {
+      this.abbandonaGesto();
+      this.pizzicata = this.misuraPizzicata();
+      e.preventDefault();
+      return;
+    }
+    if (this.puntatori.size > 2) return;
+
     const { x, y } = this.coordinate(e);
     const colpito = hitTest(x, y, this.view.boxes);
     const conPenna = e.pointerType === 'pen';
@@ -84,6 +109,15 @@ export class Editor {
   }
 
   muoviIlDito(e) {
+    if (this.puntatori.has(e.pointerId)) {
+      this.puntatori.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    }
+
+    if (this.pizzicata) {
+      this.ingrandisci();
+      return;
+    }
+
     const partenza = this.partenza;
 
     if (partenza && !partenza.mosso) {
@@ -149,6 +183,14 @@ export class Editor {
   }
 
   alzaIlDito(e) {
+    this.puntatori.delete(e.pointerId);
+    if (this.pizzicata) {
+      if (this.puntatori.size < 2) this.pizzicata = null;
+      else this.pizzicata = this.misuraPizzicata();
+      this.rilascia(e);
+      return;
+    }
+
     if (this.area) {
       const larga = Math.abs(this.area.x - this.area.xIniziale) > SOGLIA_AREA
         || Math.abs(this.area.y - this.area.yIniziale) > SOGLIA_AREA;
@@ -163,9 +205,59 @@ export class Editor {
     this.partenza = null;
     this.nascondiEtichetta();
 
+    this.rilascia(e);
+  }
+
+  rilascia(e) {
     if (this.container.hasPointerCapture(e.pointerId)) {
       this.container.releasePointerCapture(e.pointerId);
     }
+  }
+
+  abbandonaGesto() {
+    if (this.trascinamento && this.trascinamento.applicati !== 0) this.history.endGroup();
+    this.trascinamento = null;
+    this.scorrimento = null;
+    this.partenza = null;
+    this.area = null;
+    this.nascondiRiquadro();
+    this.nascondiEtichetta();
+  }
+
+  misuraPizzicata() {
+    const [a, b] = [...this.puntatori.values()];
+    const distanza = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const centro = { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 };
+    const sotto = this.schermo(centro.clientX, centro.clientY);
+    const zoom = this.view.zoom || 1;
+    return {
+      distanza: Math.max(1, distanza),
+      zoom,
+      // il punto del disegno che sta sotto le dita: deve restare lì
+      puntoX: sotto.x / zoom,
+      puntoY: sotto.y / zoom
+    };
+  }
+
+  ingrandisci() {
+    if (this.puntatori.size < 2) return;
+    const [a, b] = [...this.puntatori.values()];
+    const distanza = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+    const voluto = this.pizzicata.zoom * (distanza / this.pizzicata.distanza);
+    const nuovo = Math.max(ZOOM_MINIMO, Math.min(ZOOM_MASSIMO, voluto));
+    if (Math.abs(nuovo - (this.view.zoom || 1)) < 0.001) return;
+
+    applicaZoom(this.view, nuovo);
+
+    // si riporta sotto le dita il punto che c'era prima di ingrandire
+    const r = this.container.getBoundingClientRect();
+    const stile = getComputedStyle(this.container);
+    const centroX = (a.clientX + b.clientX) / 2 - r.left - parseFloat(stile.paddingLeft || 0);
+    const centroY = (a.clientY + b.clientY) / 2 - r.top - parseFloat(stile.paddingTop || 0);
+    this.container.scrollLeft = this.pizzicata.puntoX * nuovo - centroX;
+    this.container.scrollTop = this.pizzicata.puntoY * nuovo - centroY;
+
+    if (this.onZoom) this.onZoom(nuovo);
   }
 
   selezionaArea({ xIniziale, yIniziale, x, y }) {
@@ -187,6 +279,15 @@ export class Editor {
     }
     refs.sort((a, b) => a.measure - b.measure || a.index - b.index);
     this.select(refs);
+  }
+
+  /**
+   * Ogni ridisegno completo svuota il contenitore della partitura e si porta
+   * via anche il rettangolo di selezione e l'etichetta. Se non si riattaccano,
+   * si continua a spostarli fuori dalla pagina: funzionano e non si vedono.
+   */
+  riattacca(elemento) {
+    if (!elemento.isConnected) this.container.appendChild(elemento);
   }
 
   selezionata(ref) {
@@ -222,13 +323,18 @@ export class Editor {
     if (!this.riquadro) {
       this.riquadro = document.createElement('div');
       this.riquadro.className = 'area-selezione';
-      this.container.appendChild(this.riquadro);
     }
+    this.riattacca(this.riquadro);
+    const zoom = this.view.zoom || 1;
+    const stile = getComputedStyle(this.container);
+    const scostaX = parseFloat(stile.paddingLeft || 0);
+    const scostaY = parseFloat(stile.paddingTop || 0);
     const { xIniziale, yIniziale, x, y } = this.area;
-    this.riquadro.style.left = `${Math.min(xIniziale, x)}px`;
-    this.riquadro.style.top = `${Math.min(yIniziale, y)}px`;
-    this.riquadro.style.width = `${Math.abs(x - xIniziale)}px`;
-    this.riquadro.style.height = `${Math.abs(y - yIniziale)}px`;
+
+    this.riquadro.style.left = `${Math.min(xIniziale, x) * zoom + scostaX}px`;
+    this.riquadro.style.top = `${Math.min(yIniziale, y) * zoom + scostaY}px`;
+    this.riquadro.style.width = `${Math.abs(x - xIniziale) * zoom}px`;
+    this.riquadro.style.height = `${Math.abs(y - yIniziale) * zoom}px`;
     this.riquadro.hidden = false;
   }
 
@@ -240,12 +346,13 @@ export class Editor {
     if (!this.etichetta) {
       this.etichetta = document.createElement('div');
       this.etichetta.className = 'etichetta-nota';
-      this.container.appendChild(this.etichetta);
     }
-    const { x, y } = this.coordinate(e);
+    this.riattacca(this.etichetta);
+    const { x, y } = this.schermo(e.clientX, e.clientY);
+    const stile = getComputedStyle(this.container);
     this.etichetta.textContent = this.nomeSelezionato();
-    this.etichetta.style.left = `${x + 18}px`;
-    this.etichetta.style.top = `${y - 34}px`;
+    this.etichetta.style.left = `${x + parseFloat(stile.paddingLeft || 0) + 18}px`;
+    this.etichetta.style.top = `${y + parseFloat(stile.paddingTop || 0) - 34}px`;
     this.etichetta.hidden = false;
   }
 
