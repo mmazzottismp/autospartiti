@@ -1,9 +1,10 @@
-const CACHE = 'autospartiti-dec2d189b8cc';
+const CACHE = 'autospartiti-d48e1d5d7344';
 const FILE = [
   './',
   './css/app.css',
   './index.html',
   './js/app.js',
+  './js/export/midi.js',
   './js/export/musicxml.js',
   './js/model/commands.js',
   './js/model/durations.js',
