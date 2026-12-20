@@ -4,7 +4,11 @@ import { History } from './model/history.js';
 import { addNote, toggleTie, setChord, forceAccidental } from './model/commands.js';
 import { renderScore, redrawMeasure, attendiFont } from './render/renderer.js';
 import { Editor } from './ui/editor.js';
+import { mountToolbar } from './ui/toolbar.js';
 import { openStore, autosave } from './store.js';
+import { toMusicXML } from './export/musicxml.js';
+import { toMidi } from './export/midi.js';
+import { shareFile } from './export/share.js';
 
 const q = (n, d = 1) => frac(n, d);
 
@@ -46,6 +50,13 @@ function apriNegozio() {
   });
 }
 
+function nomeFile(score, estensione) {
+  const titolo = (score.settings.title || 'partitura')
+    .replace(/[^\p{L}\p{N} _-]/gu, '')
+    .trim() || 'partitura';
+  return `${titolo}.${estensione}`;
+}
+
 Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
   let score = null;
   if (store) {
@@ -58,8 +69,8 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
 
   if (!score) score = partituraDiProva();
   const history = new History(score);
-
   const view = renderScore(contenitore, score);
+
   const salva = store
     ? autosave({
       store,
@@ -71,6 +82,8 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
     })
     : null;
 
+  let barra = null;
+
   const editor = new Editor({
     container: contenitore,
     score,
@@ -81,12 +94,43 @@ Promise.all([attendiFont(), apriNegozio()]).then(async ([, store]) => {
         redrawMeasure(view, score, cosa.measure);
         if (salva) salva.schedule();
       }
+      if (barra) barra.disegna();
     }
   }).mount();
 
-  window.autospartiti = { score, history, view, editor, store, salva };
-});
+  async function esporta(formato) {
+    if (formato === 'pdf') {
+      document.getElementById('titolo-stampa').textContent = score.settings.title || 'Senza titolo';
+      window.print();
+      return;
+    }
 
+    const [contenuto, mime, estensione] = formato === 'midi'
+      ? [toMidi(score), 'audio/midi', 'mid']
+      : [toMusicXML(score), 'application/vnd.recordare.musicxml+xml', 'musicxml'];
+
+    const esito = await shareFile(contenuto, nomeFile(score, estensione), mime);
+    if (!esito.ok) mostraAvviso(esito.reason);
+    else avviso.hidden = true;
+  }
+
+  barra = mountToolbar({
+    barra: document.getElementById('barra'),
+    barraNota: document.getElementById('barra-nota'),
+    score,
+    history,
+    editor,
+    onChange: (cosa) => {
+      redrawMeasure(view, score, editor.getSelection() ? editor.getSelection().measure : 0, {
+        shifts: Boolean(cosa.strutturale)
+      });
+      if (salva) salva.schedule();
+    },
+    onExport: esporta
+  });
+
+  window.autospartiti = { score, history, view, editor, store, salva, barra, esporta };
+});
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js');

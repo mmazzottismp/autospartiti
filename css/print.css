@@ -1,0 +1,50 @@
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 18mm 15mm;
+  }
+
+  html, body {
+    height: auto;
+    background: #fff;
+    display: block;
+  }
+
+  #barra,
+  #avviso,
+  .etichetta-nota,
+  .selezionata {
+    display: none !important;
+  }
+
+  #partitura {
+    position: static;
+    overflow: visible;
+    padding: 0;
+    height: auto;
+  }
+
+  #partitura > div {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 4mm;
+  }
+
+  #partitura svg {
+    width: 100%;
+    height: auto;
+  }
+
+  #titolo-stampa {
+    display: block;
+    text-align: center;
+    font-family: 'Academico', Georgia, serif;
+    font-size: 18pt;
+    margin: 0 0 8mm;
+    color: #000;
+  }
+}
+
+#titolo-stampa {
+  display: none;
+}

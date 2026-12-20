@@ -1,11 +1,13 @@
-const CACHE = 'autospartiti-d48e1d5d7344';
+const CACHE = 'autospartiti-98ee1bebaaf7';
 const FILE = [
   './',
   './css/app.css',
+  './css/print.css',
   './index.html',
   './js/app.js',
   './js/export/midi.js',
   './js/export/musicxml.js',
+  './js/export/share.js',
   './js/model/commands.js',
   './js/model/durations.js',
   './js/model/history.js',
@@ -18,6 +20,7 @@ const FILE = [
   './js/render/systems.js',
   './js/store.js',
   './js/ui/editor.js',
+  './js/ui/toolbar.js',
   './manifest.webmanifest',
   './vendor/vexflow-bravura.js'
 ];

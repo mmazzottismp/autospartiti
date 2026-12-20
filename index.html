@@ -9,6 +9,7 @@
 <title>Autospartiti</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/print.css">
 </head>
 <body>
 
@@ -16,7 +17,11 @@
 
 <div id="avviso" role="alert" hidden></div>
 
+<h1 id="titolo-stampa"></h1>
+
 <main id="partitura" aria-label="Partitura"></main>
+
+<footer id="barra-nota" role="toolbar" aria-label="Modifiche alla nota"></footer>
 
 <script src="vendor/vexflow-bravura.js"></script>
 <script type="module" src="js/app.js"></script>

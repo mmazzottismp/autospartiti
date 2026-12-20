@@ -3,8 +3,10 @@
   --carta: #ffffff;
   --inchiostro: #000000;
   --accento: #1a5fb4;
-  --bordo: #d0d0d0;
-  --barra-altezza: 56px;
+  --bordo: #d3d6db;
+  --chrome: #f4f5f7;
+  --grafite: #41464f;
+  --barra-altezza: 58px;
 }
 
 * { box-sizing: border-box; }
@@ -25,16 +27,104 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-#barra {
+#barra,
+#barra-nota {
   flex: 0 0 auto;
   min-height: var(--barra-altezza);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--bordo);
+  gap: 4px;
+  padding: 0 10px;
+  background: var(--chrome);
   overflow-x: auto;
+  overflow-y: visible;
 }
+
+#barra { border-bottom: 1px solid var(--bordo); }
+#barra-nota { border-top: 1px solid var(--bordo); }
+
+.tasto {
+  flex: 0 0 auto;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--grafite);
+  font: inherit;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tasto:focus-visible { outline: 2px solid var(--accento); outline-offset: 1px; }
+.tasto[aria-pressed="true"] { background: var(--accento); color: #fff; border-color: var(--accento); }
+.tasto:disabled { opacity: .35; cursor: default; }
+.tasto.nome-nota { font-weight: 600; color: var(--inchiostro); opacity: 1; }
+
+.musica {
+  font-family: 'Bravura', serif;
+  font-size: 25px;
+  line-height: 1;
+  transform: translateY(2px);
+}
+
+.divisore {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 26px;
+  background: var(--bordo);
+  margin: 0 4px;
+}
+
+.spinge { flex: 1 1 auto; }
+
+.spiega {
+  color: var(--grafite);
+  font-size: 15px;
+  padding-left: 6px;
+}
+
+.con-menu { position: relative; flex: 0 0 auto; }
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  min-width: 190px;
+  max-height: 50vh;
+  overflow-y: auto;
+  background: var(--carta);
+  border: 1px solid var(--bordo);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+  padding: 6px;
+}
+
+#barra .menu { top: calc(100% + 6px); left: 0; }
+#barra-nota .menu { bottom: calc(100% + 6px); left: 0; }
+
+.menu .voce {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--inchiostro);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu .voce.scelta { font-weight: 600; background: rgba(26, 95, 180, .1); }
+.menu .voce:focus-visible { outline: 2px solid var(--accento); outline-offset: -2px; }
 
 #partitura {
   position: relative;
