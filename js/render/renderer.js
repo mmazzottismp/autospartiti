@@ -82,7 +82,12 @@ function disegnaBattuta(contesto, score, measureIndex, x, larghezza, primaDelSis
   Accidental.applyAccidentals([voce], vexKey);
   const travature = Beam.generateBeams(note.filter((n) => !n.isRest()));
 
-  new Formatter().joinVoices([voce]).format([voce], larghezza - 30);
+  // La larghezza da dare al formattatore è quella che resta DOPO chiave,
+  // armatura e metrica, non quella della battuta: passando la seconda, nella
+  // prima battuta di ogni sistema le ultime note finivano oltre la stanghetta,
+  // sopra quelle della battuta seguente.
+  const utile = rigo.getNoteEndX() - rigo.getNoteStartX();
+  new Formatter().joinVoices([voce]).format([voce], Math.max(40, utile - 12));
   voce.draw(contesto, rigo);
   travature.forEach((b) => b.setContext(contesto).draw());
 

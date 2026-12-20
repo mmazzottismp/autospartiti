@@ -63,3 +63,29 @@ tonalità.
 torna `null` quando quella scrittura non esiste (servirebbe un doppio bemolle).
 **Verifica**: collaudi in `test/keys.test.js` su Si bemolle 4, Si diesis 3 e sul
 caso impossibile.
+
+### La larghezza da dare al formattatore non è quella della battuta
+**Sintomo**: nella prima battuta di ogni riga l'ultimo simbolo (una pausa di
+croma, nel caso trovato) finiva oltre la stanghetta e si disegnava sopra la
+prima nota della battuta seguente.
+**Causa**: a `Formatter.format` veniva passata la larghezza del rigo, ma chiave,
+armatura e metrica occupano la parte iniziale e le note hanno a disposizione
+solo quello che resta. Nelle battute senza quei simboli non si vedeva niente:
+il difetto compariva solo a inizio sistema.
+**Regola**: la larghezza utile si chiede al rigo, `getNoteEndX() -
+getNoteStartX()`, mai `larghezza` della battuta.
+**Verifica**: a video, confrontando per ogni coppia di battute consecutive dello
+stesso sistema il bordo destro dei riquadri della prima con il bordo sinistro
+della seconda: non si devono mai accavallare.
+
+### I collaudi sull'invariante non vedono i difetti di disegno
+**Sintomo**: un difetto segnalato dall'utente al primo sguardo, invisibile a 96
+collaudi e a un collaudo a sequenze casuali.
+**Causa**: l'invariante del documento (ogni battuta piena quanto la sua
+capacità) era rispettato: il documento era giusto, era il disegno a sbagliare
+posizione. Due categorie diverse di difetto, due categorie diverse di collaudo.
+**Regola**: dopo ogni modifica al disegno si guarda la partitura a video, e dove
+si può si misura — le posizioni dei riquadri sono numeri, e un accavallamento si
+conta invece di guardarlo.
+**Verifica**: il controllo degli sconfinamenti fra battute consecutive, da
+rifare a ogni modifica del formattatore.
